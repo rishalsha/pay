@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d97706' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='20' height='14' x='2' y='5' rx='2'/><line x1='2' x2='22' y1='10' y2='10'/></svg>" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InvitaPay | Designer Invoice & UPI Payment Generator</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+              serif: ['"Playfair Display"', 'Georgia', 'serif'],
+              cormorant: ['"Cormorant Garamond"', 'serif'],
+            },
+            colors: {
+              gold: {
+                50: '#fdfbf7',
+                100: '#fbf7ee',
+                200: '#f5ebd3',
+                300: '#ebd8ad',
+                400: '#dfbd7d',
+                500: '#c59b48',
+                600: '#b0833a',
+                700: '#926730',
+                800: '#78532c',
+                900: '#644527',
+              },
+              roseGold: {
+                50: '#fdf8f8',
+                100: '#fcf0f0',
+                200: '#fae4e4',
+                300: '#f3c7c7',
+                400: '#e8a1a1',
+                500: '#d77a7a',
+                600: '#bd5b5b',
+              }
+            }
+          }
+        }
+      }
+    </script>
+
+    <style>
+      @media print {
+        body {
+          background: #ffffff !important;
+          color: #000000 !important;
+          font-size: 12pt;
+          margin: 0;
+          padding: 0;
+        }
+        .no-print {
+          display: none !important;
+        }
+        .print-only {
+          display: block !important;
+        }
+        .invoice-paper {
+          box-shadow: none !important;
+          border: 1px solid #e5e7eb !important;
+          margin: 0 !important;
+          max-width: 100% !important;
+          width: 100% !important;
+          padding: 24px !important;
+          page-break-after: avoid;
+        }
+        @page {
+          size: A4;
+          margin: 1.5cm;
+        }
+      }
+      
+      /* Smooth transitions & custom scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-stone-800 antialiased min-h-screen selection:bg-amber-200 selection:text-amber-900">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
