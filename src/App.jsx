@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
 import { 
-  QrCode, 
   Copy, 
   Check, 
   Send, 
@@ -10,26 +9,74 @@ import {
   Sparkles, 
   ArrowUpRight, 
   ShieldCheck, 
-  RefreshCw,
-  Share2
+  QrCode,
+  Info
 } from 'lucide-react';
 
-const DEFAULT_UPI = 'rishal.p786@oksbi';
-const DEFAULT_NAME = 'Rishal';
+const FIXED_UPI = 'rishal.p786@oksbi';
+const FIXED_NAME = 'Rishal';
+
+// Helper to encode bill into a short, professional token (no upi/amount exposed in URL)
+function encodeBill(amount, name) {
+  try {
+    const raw = JSON.stringify({ a: String(amount || '0'), n: String(name || '') });
+    return btoa(unescape(encodeURIComponent(raw)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+// Helper to decode bill token
+function decodeBill(token) {
+  if (!token) return null;
+  try {
+    let base64 = token.replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4) base64 += '=';
+    const json = decodeURIComponent(escape(atob(base64)));
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+// Check initial customer mode synchronously so there is NEVER a flash of generator page
+function getInitialClientData() {
+  if (typeof window === 'undefined') return { isClient: false, amount: '5000', name: '' };
+  
+  const search = new URLSearchParams(window.location.search);
+  const hash = window.location.hash;
+
+  // New short token format: ?bill=...
+  const billToken = search.get('bill') || (hash.includes('bill=') ? hash.split('bill=')[1]?.split('&')[0] : null);
+  if (billToken) {
+    const decoded = decodeBill(billToken);
+    if (decoded) {
+      return { isClient: true, amount: decoded.a || '0', name: decoded.n || '' };
+    }
+  }
+
+  // Fallback for legacy format: ?pay=1 or ?amount=...
+  if (search.get('pay') === '1' || search.has('amount') || search.has('am')) {
+    return {
+      isClient: true,
+      amount: search.get('am') || search.get('amount') || '5000',
+      name: search.get('name') || search.get('note') || ''
+    };
+  }
+
+  return { isClient: false, amount: '5000', name: 'Wedding Website' };
+}
 
 export default function App() {
-  // Check if opened via share link
-  const [isClientMode, setIsClientMode] = useState(false);
-  
+  const initial = getInitialClientData();
+
   // State
-  const [upiId, setUpiId] = useState(() => {
-    return localStorage.getItem('quick_upi_id') || DEFAULT_UPI;
-  });
-  const [payeeName, setPayeeName] = useState(() => {
-    return localStorage.getItem('quick_payee_name') || DEFAULT_NAME;
-  });
-  const [clientName, setClientName] = useState('Wedding Website - Final Balance');
-  const [amount, setAmount] = useState('5000');
+  const [isClientMode] = useState(initial.isClient);
+  const [clientName, setClientName] = useState(initial.name);
+  const [amount, setAmount] = useState(initial.amount);
   
   // UI feedback states
   const [copiedLink, setCopiedLink] = useState(false);
@@ -37,73 +84,42 @@ export default function App() {
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [hasPaid, setHasPaid] = useState(false);
 
-  // Check URL params or hash on load
-  useEffect(() => {
-    const parseUrl = () => {
-      const hash = window.location.hash;
-      const search = window.location.search;
-      
-      let params = new URLSearchParams(search);
-      if (hash && hash.includes('?')) {
-        params = new URLSearchParams(hash.substring(hash.indexOf('?')));
-      }
-
-      if (params.get('pay') === '1' || params.get('amount') || params.get('am')) {
-        setIsClientMode(true);
-        if (params.get('pa')) setUpiId(params.get('pa'));
-        if (params.get('pn')) setPayeeName(params.get('pn'));
-        if (params.get('am') || params.get('amount')) setAmount(params.get('am') || params.get('amount'));
-        if (params.get('name') || params.get('note')) setClientName(params.get('name') || params.get('note'));
-      }
-    };
-
-    parseUrl();
-    window.addEventListener('hashchange', parseUrl);
-    return () => window.removeEventListener('hashchange', parseUrl);
-  }, []);
-
-  // Save UPI & Name to localStorage when edited
-  useEffect(() => {
-    if (!isClientMode) {
-      localStorage.setItem('quick_upi_id', upiId);
-      localStorage.setItem('quick_payee_name', payeeName);
-    }
-  }, [upiId, payeeName, isClientMode]);
-
-  // Clean values
-  const cleanAmount = (parseFloat(amount) || 0).toFixed(2);
+  // Formatted amount
+  const numAmount = parseFloat(amount) || 0;
+  const cleanAmount = numAmount.toFixed(2);
   const formattedINR = new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     maximumFractionDigits: 0
-  }).format(parseFloat(amount) || 0);
+  }).format(numAmount);
 
-  // UPI URIs
-  const cleanUpi = upiId.trim();
+  // Clean UPI Parameters
+  // Note: Using standard UPI scheme without force-routing prevents GPay from locking to UPI Lite
+  const transactionNote = clientName ? clientName.trim() : 'Design Payment';
   const upiQuery = new URLSearchParams({
-    pa: cleanUpi,
-    pn: payeeName.trim(),
+    pa: FIXED_UPI,
+    pn: FIXED_NAME,
     am: cleanAmount,
     cu: 'INR',
-    tn: clientName.trim() || 'Website Payment'
+    tn: transactionNote
   }).toString();
 
+  // Standard UPI URI - allows customer to pick Bank Account or UPI app of choice
   const upiDeepLink = `upi://pay?${upiQuery}`;
-  const gpayLink = `tez://upi/pay?${upiQuery}`;
   const phonepeLink = `phonepe://pay?${upiQuery}`;
   const paytmLink = `paytmmp://pay?${upiQuery}`;
+  // For GPay, standard upi://pay allows opening normal bank selector rather than lite-only
+  const gpayStandardLink = `upi://pay?${upiQuery}`;
 
-  // Generate shareable link for customer
-  const shareUrl = `${window.location.origin}${window.location.pathname}?pay=1&pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(payeeName)}&am=${encodeURIComponent(amount)}&name=${encodeURIComponent(clientName)}`;
+  // Short, professional customer link (zero UPI ID or raw amount exposed)
+  const shortToken = encodeBill(amount, clientName);
+  const baseUrl = window.location.origin + window.location.pathname;
+  const customerLink = `${baseUrl}?bill=${shortToken}`;
 
   // Generate QR Code
   useEffect(() => {
-    if (!cleanUpi) {
-      setQrCodeUrl('');
-      return;
-    }
     QRCode.toDataURL(upiDeepLink, {
-      width: 420,
+      width: 440,
       margin: 1.5,
       color: {
         dark: '#0f172a',
@@ -113,18 +129,18 @@ export default function App() {
     })
       .then(url => setQrCodeUrl(url))
       .catch(err => console.error(err));
-  }, [upiDeepLink, cleanUpi]);
+  }, [upiDeepLink]);
 
   // Copy link handler
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(shareUrl);
+    navigator.clipboard.writeText(customerLink);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
   // Copy UPI handler
   const handleCopyUpi = () => {
-    navigator.clipboard.writeText(cleanUpi);
+    navigator.clipboard.writeText(FIXED_UPI);
     setCopiedUpi(true);
     setTimeout(() => setCopiedUpi(false), 2000);
   };
@@ -132,7 +148,7 @@ export default function App() {
   // WhatsApp share handler
   const handleShareWhatsApp = () => {
     const text = encodeURIComponent(
-      `Hello ${clientName ? clientName : ''}! ✨\n\nHere is your payment link for the invitation website:\n💰 *Amount:* ${formattedINR}\n\n👉 *Pay via Google Pay / PhonePe:* \n${shareUrl}\n\nThank you! - ${payeeName}`
+      `Hello ${clientName ? clientName : ''}! ✨\n\nHere is your secure payment link for the invitation website:\n💰 *Amount:* ${formattedINR}\n\n👉 *Tap to Pay via Google Pay / PhonePe / UPI:* \n${customerLink}\n\nThank you! - ${FIXED_NAME}`
     );
     window.open(`https://wa.me/?text=${text}`, '_blank');
   };
@@ -142,19 +158,18 @@ export default function App() {
     confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
     setHasPaid(true);
     const msg = encodeURIComponent(
-      `Hi ${payeeName}! I have completed the payment of ${formattedINR} for "${clientName}".`
+      `Hi ${FIXED_NAME}! I have completed the payment of ${formattedINR} for "${clientName}".`
     );
     window.open(`https://wa.me/?text=${msg}`, '_blank');
   };
 
-  return (
-    <div className="min-h-screen bg-stone-100 flex flex-col items-center justify-center p-4 font-sans selection:bg-amber-200">
-      
-      {/* ========================================================================= */}
-      {/* 1. CUSTOMER PAYMENT VIEW (What the client sees when they open your link)  */}
-      {/* ========================================================================= */}
-      {isClientMode ? (
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-stone-200 overflow-hidden text-center">
+  // =========================================================================
+  // 1. CUSTOMER PAYMENT VIEW (100% isolated - no generator glance or links)
+  // =========================================================================
+  if (isClientMode) {
+    return (
+      <div className="min-h-screen bg-stone-100 flex flex-col items-center justify-center p-4 font-sans selection:bg-amber-200">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200/90 overflow-hidden text-center">
           
           {/* Header Banner */}
           <div className="bg-gradient-to-br from-stone-900 via-amber-950 to-stone-900 text-white p-7 relative">
@@ -163,11 +178,11 @@ export default function App() {
               <span>Invitation Web Design</span>
             </div>
             <p className="text-xs text-stone-300">Payment Request from</p>
-            <h2 className="text-xl font-bold font-serif text-white mt-0.5">{payeeName}</h2>
+            <h2 className="text-2xl font-bold font-serif text-white mt-0.5">{FIXED_NAME}</h2>
             
             {clientName && (
-              <div className="mt-3 inline-block bg-white/10 px-3 py-1 rounded-lg text-xs text-amber-200">
-                For: <span className="text-white font-medium">{clientName}</span>
+              <div className="mt-3 inline-block bg-white/10 px-3.5 py-1 rounded-xl text-xs text-amber-200">
+                For: <span className="text-white font-semibold">{clientName}</span>
               </div>
             )}
           </div>
@@ -194,58 +209,60 @@ export default function App() {
                   </div>
                 )}
               </div>
-              <p className="text-xs text-stone-500 mt-2.5 flex items-center gap-1">
+              <p className="text-xs text-stone-500 mt-2.5 flex items-center gap-1 font-medium">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Scan with GPay, PhonePe, Paytm, or CRED</span>
+                <span>Scan with GPay, PhonePe, Paytm, or any UPI app</span>
               </p>
             </div>
 
             {/* Direct Mobile UPI Buttons */}
             <div className="space-y-2.5">
               <span className="text-xs font-bold uppercase tracking-wider text-stone-400 block">
-                Or Tap to Pay Directly on Phone:
+                Tap to Pay via App on Phone:
               </span>
 
-              <div className="grid grid-cols-3 gap-2">
-                <a
-                  href={gpayLink}
-                  className="py-3 px-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 shadow-sm flex flex-col items-center justify-center gap-1 active:scale-95 transition"
-                >
-                  <span className="w-3 h-3 rounded-full bg-blue-500"></span>
-                  <span className="text-xs font-bold text-stone-800">Google Pay</span>
-                </a>
+              {/* Main Pay with Google Pay / UPI */}
+              <a
+                href={gpayStandardLink}
+                className="w-full py-3.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md transition"
+              >
+                <ArrowUpRight className="w-4 h-4 text-amber-400" />
+                <span>Pay via Google Pay / Any UPI App ({formattedINR})</span>
+              </a>
 
+              {/* PhonePe & Paytm Dedicated Buttons */}
+              <div className="grid grid-cols-2 gap-2">
                 <a
                   href={phonepeLink}
-                  className="py-3 px-2 rounded-xl border border-purple-200 bg-purple-50/40 hover:bg-purple-100/60 shadow-sm flex flex-col items-center justify-center gap-1 active:scale-95 transition"
+                  className="py-3 px-3 rounded-xl border border-purple-200 bg-purple-50/50 hover:bg-purple-100 text-purple-950 shadow-xs flex items-center justify-center gap-2 active:scale-95 transition"
                 >
-                  <span className="w-3 h-3 rounded-full bg-purple-600"></span>
-                  <span className="text-xs font-bold text-purple-950">PhonePe</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+                  <span className="text-xs font-bold">PhonePe</span>
                 </a>
 
                 <a
                   href={paytmLink}
-                  className="py-3 px-2 rounded-xl border border-sky-200 bg-sky-50/40 hover:bg-sky-100/60 shadow-sm flex flex-col items-center justify-center gap-1 active:scale-95 transition"
+                  className="py-3 px-3 rounded-xl border border-sky-200 bg-sky-50/50 hover:bg-sky-100 text-sky-950 shadow-xs flex items-center justify-center gap-2 active:scale-95 transition"
                 >
-                  <span className="w-3 h-3 rounded-full bg-sky-500"></span>
-                  <span className="text-xs font-bold text-sky-950">Paytm</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+                  <span className="text-xs font-bold">Paytm</span>
                 </a>
               </div>
+            </div>
 
-              <a
-                href={upiDeepLink}
-                className="w-full py-3 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition"
-              >
-                <ArrowUpRight className="w-4 h-4 text-amber-400" />
-                <span>Pay via Any UPI App ({formattedINR})</span>
-              </a>
+            {/* Bank account vs UPI Lite helper notice */}
+            <div className="p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl text-left text-[11px] text-amber-900 flex items-start gap-2">
+              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                <strong>Tip for Google Pay users:</strong> If Google Pay suggests UPI Lite, you can either scan the QR code above or select your regular Bank Account when paying.
+              </span>
             </div>
 
             {/* Copy UPI Section */}
-            <div className="p-3 rounded-xl bg-stone-100/80 border border-stone-200 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl bg-stone-100/90 border border-stone-200 flex items-center justify-between">
               <div className="text-left overflow-hidden mr-2">
                 <span className="text-[10px] text-stone-400 uppercase font-bold block">UPI ID:</span>
-                <span className="text-xs font-mono font-bold text-stone-800 truncate block">{cleanUpi}</span>
+                <span className="text-xs font-mono font-bold text-stone-800 truncate block">{FIXED_UPI}</span>
               </div>
               <button
                 onClick={handleCopyUpi}
@@ -258,7 +275,7 @@ export default function App() {
 
             {/* Payment Sent Confirmation */}
             {hasPaid ? (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5">
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5">
                 <Check className="w-4 h-4 text-emerald-600" />
                 <span>Payment confirmation transmitted! Thank you!</span>
               </div>
@@ -268,196 +285,173 @@ export default function App() {
                 className="w-full py-2.5 px-4 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
               >
                 <Send className="w-3.5 h-3.5 text-emerald-700" />
-                <span>I Have Paid — Send WhatsApp Receipt</span>
+                <span>I Have Paid — Send WhatsApp Confirmation</span>
               </button>
             )}
 
-            {/* Switch back to generator link */}
-            <div className="pt-2">
-              <button
-                onClick={() => setIsClientMode(false)}
-                className="text-[11px] text-stone-400 hover:text-stone-600 underline"
-              >
-                Switch to Generator View
-              </button>
-            </div>
+          </div>
 
+          {/* Clean footer */}
+          <div className="bg-stone-50 px-6 py-3 border-t border-stone-200 text-[11px] text-stone-400">
+            Secure Direct Peer-to-Peer UPI Payment
+          </div>
+
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 2. DESIGNER GENERATOR VIEW (Dead simple: Name, Amount, Copy Link)
+  // =========================================================================
+  return (
+    <div className="min-h-screen bg-stone-100 flex flex-col items-center justify-center p-4 font-sans selection:bg-amber-200">
+      <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-stone-200/80 overflow-hidden">
+        
+        {/* Header */}
+        <div className="bg-gradient-to-r from-stone-900 via-amber-950 to-stone-900 text-white p-6 sm:p-7">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold font-serif">Quick Payment Link Generator</h1>
+              <p className="text-xs text-amber-200/80">Set client name & amount → customer pays to your account</p>
+            </div>
           </div>
         </div>
-      ) : (
 
-        /* ========================================================================= */
-        /* 2. DESIGNER GENERATOR VIEW (Dead simple: Name, Amount, UPI ID, Share Link)*/
-        /* ========================================================================= */
-        <div className="w-full max-w-xl bg-white rounded-3xl shadow-xl border border-stone-200/80 overflow-hidden">
+        {/* Form Body */}
+        <div className="p-6 sm:p-8 space-y-5">
           
-          {/* Header */}
-          <div className="bg-gradient-to-r from-stone-900 via-amber-950 to-stone-900 text-white p-6 sm:p-7 flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-lg sm:text-xl font-bold font-serif">Quick Payment Link Generator</h1>
-                <p className="text-xs text-amber-200/80">Set name & amount → send link → customer pays</p>
-              </div>
-            </div>
+          {/* 1. Client / Project Name */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1.5">
+              Client / Project Name
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Rahul & Sneha - Wedding Website"
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              className="w-full px-4 py-3 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
+            />
           </div>
 
-          {/* Form */}
-          <div className="p-6 sm:p-8 space-y-5">
-            
-            {/* 1. Client / Project Name */}
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1.5">
-                Client / Project Name
-              </label>
+          {/* 2. Amount */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1.5">
+              Amount to Collect (₹)
+            </label>
+            <div className="relative">
+              <span className="absolute left-4 top-3 text-stone-400 font-bold text-base">₹</span>
               <input
-                type="text"
-                placeholder="e.g. Rahul & Sneha - Wedding Website"
-                value={clientName}
-                onChange={(e) => setClientName(e.target.value)}
-                className="w-full px-4 py-3 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
+                type="number"
+                placeholder="5000"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full pl-9 pr-4 py-3 text-lg font-mono font-bold rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 text-stone-900"
               />
             </div>
 
-            {/* 2. Amount */}
+            {/* Quick Amount Chips */}
+            <div className="flex gap-2 mt-2">
+              {['2000', '3500', '5000', '8000', '10000'].map(val => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setAmount(val)}
+                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-semibold transition ${
+                    amount === val 
+                      ? 'bg-amber-600 text-white' 
+                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                  }`}
+                >
+                  ₹{val}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Verified Payee Details info box */}
+          <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl flex items-center justify-between text-xs">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1.5">
-                Amount to Collect (₹)
-              </label>
-              <div className="relative">
-                <span className="absolute left-4 top-3 text-stone-400 font-bold text-base">₹</span>
-                <input
-                  type="number"
-                  placeholder="5000"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="w-full pl-9 pr-4 py-3 text-lg font-mono font-bold rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 text-stone-900"
-                />
-              </div>
-
-              {/* Quick Amount Chips */}
-              <div className="flex gap-2 mt-2">
-                {['2000', '3500', '5000', '8000', '10000'].map(val => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setAmount(val)}
-                    className={`px-2.5 py-1 text-xs rounded-lg font-mono font-semibold transition ${
-                      amount === val 
-                        ? 'bg-amber-600 text-white' 
-                        : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                    }`}
-                  >
-                    ₹{val}
-                  </button>
-                ))}
-              </div>
+              <span className="text-[10px] text-stone-400 uppercase font-bold block">Payee Account:</span>
+              <span className="font-mono font-bold text-stone-800">{FIXED_UPI}</span>
+              <span className="text-stone-500 ml-1.5">({FIXED_NAME})</span>
             </div>
+            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+              Direct Transfer
+            </span>
+          </div>
 
-            {/* 3. Your UPI ID & Payee Name */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                  Your UPI ID (VPA)
-                </label>
-                <input
-                  type="text"
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  placeholder="rishal.p786@oksbi"
-                  className="w-full px-3.5 py-2.5 text-xs font-mono font-semibold rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50"
-                />
-                <p className="text-[10px] text-stone-400 mt-1">Payment goes directly to this account</p>
-              </div>
+          <hr className="border-stone-200 my-2" />
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                  Your Payee Name
-                </label>
-                <input
-                  type="text"
-                  value={payeeName}
-                  onChange={(e) => setPayeeName(e.target.value)}
-                  placeholder="Rishal"
-                  className="w-full px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50"
-                />
-                <p className="text-[10px] text-stone-400 mt-1">Name shown on GPay / PhonePe</p>
-              </div>
-            </div>
+          {/* 3. Action Buttons to Share */}
+          <div className="space-y-3">
+            <label className="block text-xs font-bold uppercase tracking-wider text-stone-600">
+              Generate & Send Customer Link
+            </label>
 
-            <hr className="border-stone-200 my-4" />
-
-            {/* 4. Action Buttons to Share */}
-            <div className="space-y-3">
-              <label className="block text-xs font-bold uppercase tracking-wider text-stone-600">
-                Send to Customer
-              </label>
-
-              {/* Big Copy Link Button */}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="flex-1 py-3.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-98 text-white font-bold text-sm shadow-md shadow-amber-600/20 flex items-center justify-center gap-2 transition"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-300" />
-                      <span>Copied Payment Link!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" />
-                      <span>Copy Customer Payment Link</span>
-                    </>
-                  )}
-                </button>
-
-                {/* WhatsApp Share Button */}
-                <button
-                  type="button"
-                  onClick={handleShareWhatsApp}
-                  className="py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-sm shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition"
-                  title="Share directly via WhatsApp"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>WhatsApp</span>
-                </button>
-              </div>
-
-              {/* Preview Customer Screen Button */}
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setIsClientMode(true)}
-                className="w-full py-2.5 px-4 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                onClick={handleCopyLink}
+                className="flex-1 py-3.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-98 text-white font-bold text-sm shadow-md shadow-amber-600/20 flex items-center justify-center gap-2 transition"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-stone-500" />
-                <span>Preview What Customer Sees</span>
+                {copiedLink ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-300" />
+                    <span>Copied Short Link!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>Copy Customer Payment Link</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShareWhatsApp}
+                className="py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-sm shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition"
+                title="Send via WhatsApp"
+              >
+                <Send className="w-4 h-4" />
+                <span>WhatsApp</span>
               </button>
             </div>
 
-            {/* Generated Link Display */}
-            <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block mb-1">
-                Generated Link:
-              </span>
-              <p className="text-xs font-mono text-stone-600 truncate selection:bg-amber-200">
-                {shareUrl}
-              </p>
-            </div>
-
+            <a
+              href={customerLink}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full py-2.5 px-4 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition text-center"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-stone-500" />
+              <span>Preview Customer View (New Tab)</span>
+            </a>
           </div>
 
-          {/* Footer Note */}
-          <div className="bg-stone-50 px-6 py-3 border-t border-stone-200 text-center text-[11px] text-stone-400">
-            Funds transfer directly to <strong className="text-stone-600">{cleanUpi}</strong> with zero transaction fees.
+          {/* Short Link Preview */}
+          <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block mb-1">
+              Short Professional Link (No UPI ID or raw amount exposed):
+            </span>
+            <p className="text-xs font-mono text-stone-600 truncate selection:bg-amber-200">
+              {customerLink}
+            </p>
           </div>
 
         </div>
-      )}
 
+        {/* Footer */}
+        <div className="bg-stone-50 px-6 py-3 border-t border-stone-200 text-center text-[11px] text-stone-400">
+          All client payments transfer directly to <strong className="text-stone-600">{FIXED_UPI}</strong>
+        </div>
+
+      </div>
     </div>
   );
 }
