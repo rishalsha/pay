@@ -67,7 +67,7 @@ function getInitialClientData() {
     };
   }
 
-  return { isClient: false, amount: '5000', name: 'Wedding Website' };
+  return { isClient: false, amount: '1500', name: 'Wedding Website' };
 }
 
 export default function App() {
@@ -355,16 +355,16 @@ export default function App() {
             </div>
 
             {/* Quick Amount Chips */}
-            <div className="flex gap-2 mt-2">
-              {['2000', '3500', '5000', '8000', '10000'].map(val => (
+            <div className="flex flex-wrap gap-2 mt-2">
+              {['500', '1000', '1500', '2000', '2500', '3000'].map(val => (
                 <button
                   key={val}
                   type="button"
                   onClick={() => setAmount(val)}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-semibold transition ${
+                  className={`px-3 py-1.5 text-xs rounded-lg font-mono font-bold transition ${
                     amount === val 
-                      ? 'bg-amber-600 text-white' 
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                      ? 'bg-amber-600 text-white shadow-sm' 
+                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200 border border-stone-200'
                   }`}
                 >
                   ₹{val}
