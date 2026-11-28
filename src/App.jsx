@@ -102,7 +102,7 @@ export default function App() {
   }).format(numAmount);
 
   // Clean UPI Parameters
-  // Note: Using standard UPI scheme without force-routing prevents GPay from locking to UPI Lite
+  // Note: Replace + with %20 so UPI apps like Google Pay render clean spaces instead of plus signs
   const noteParts = [clientName, paymentFor].filter(Boolean);
   const transactionNote = noteParts.join(' - ').slice(0, 48) || 'Design Payment';
   const upiQuery = new URLSearchParams({
@@ -111,7 +111,7 @@ export default function App() {
     am: cleanAmount,
     cu: 'INR',
     tn: transactionNote
-  }).toString();
+  }).toString().replace(/\+/g, '%20');
 
   // Standard UPI URI - allows customer to pick Bank Account or UPI app of choice
   const upiDeepLink = `upi://pay?${upiQuery}`;

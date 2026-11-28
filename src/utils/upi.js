@@ -21,7 +21,7 @@ export function buildUpiUri({ upiId, payeeName, amount, note, invoiceNumber }) {
     params.append('tn', transactionNote);
   }
 
-  return `upi://pay?${params.toString()}`;
+  return `upi://pay?${params.toString().replace(/\+/g, '%20')}`;
 }
 
 export function getAppUpiLink(scheme, upiUri) {
