@@ -162,7 +162,7 @@ export default function App() {
     ].filter(Boolean).join('\n');
 
     const text = encodeURIComponent(
-      `Hello ${clientName ? clientName : ''}! ✨\n\nHere is your secure payment link:\n${details}\n\n👉 *Tap to Pay via Google Pay / PhonePe / UPI:* \n${customerLink}\n\nThank you! - ${FIXED_NAME}`
+      `Hello ${clientName ? clientName : ''}! ✨\n\nHere is your secure payment link:\n${details}\n\n👉 *Tap to Pay via Google Pay / PhonePe / UPI:* \n${customerLink}\n\nThank you!`
     );
     window.open(`https://wa.me/?text=${text}`, '_blank');
   };
