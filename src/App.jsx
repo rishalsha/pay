@@ -232,15 +232,6 @@ export default function App() {
                 Tap to Pay via App on Phone:
               </span>
 
-              {/* Main Pay with Any UPI App */}
-              <a
-                href={upiDeepLink}
-                className="w-full py-3.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md transition"
-              >
-                <ArrowUpRight className="w-4 h-4 text-amber-400" />
-                <span>Pay via Any UPI App ({formattedINR})</span>
-              </a>
-
               {/* Dedicated Quick-Open Buttons: GPay, PhonePe, Paytm */}
               <div className="grid grid-cols-3 gap-2">
                 <a
@@ -267,6 +258,15 @@ export default function App() {
                   <span className="text-xs font-bold">Paytm</span>
                 </a>
               </div>
+
+              {/* Main Pay with Any UPI App */}
+              <a
+                href={upiDeepLink}
+                className="w-full py-3.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md transition"
+              >
+                <ArrowUpRight className="w-4 h-4 text-amber-400" />
+                <span>Pay via Any UPI App ({formattedINR})</span>
+              </a>
             </div>
 
             {/* Copy UPI Section */}
