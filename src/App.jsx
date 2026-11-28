@@ -115,10 +115,9 @@ export default function App() {
 
   // Standard UPI URI - allows customer to pick Bank Account or UPI app of choice
   const upiDeepLink = `upi://pay?${upiQuery}`;
+  const gpayLink = `tez://upi/pay?${upiQuery}`;
   const phonepeLink = `phonepe://pay?${upiQuery}`;
   const paytmLink = `paytmmp://pay?${upiQuery}`;
-  // For GPay, standard upi://pay allows opening normal bank selector rather than lite-only
-  const gpayStandardLink = `upi://pay?${upiQuery}`;
 
   // Short, professional customer link (zero UPI ID or raw amount exposed)
   const shortToken = encodeBill(amount, clientName, paymentFor);
@@ -233,30 +232,38 @@ export default function App() {
                 Tap to Pay via App on Phone:
               </span>
 
-              {/* Main Pay with Google Pay / UPI */}
+              {/* Main Pay with Any UPI App */}
               <a
-                href={gpayStandardLink}
+                href={upiDeepLink}
                 className="w-full py-3.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md transition"
               >
                 <ArrowUpRight className="w-4 h-4 text-amber-400" />
-                <span>Pay via Google Pay / Any UPI App ({formattedINR})</span>
+                <span>Pay via Any UPI App ({formattedINR})</span>
               </a>
 
-              {/* PhonePe & Paytm Dedicated Buttons */}
-              <div className="grid grid-cols-2 gap-2">
+              {/* Dedicated Quick-Open Buttons: GPay, PhonePe, Paytm */}
+              <div className="grid grid-cols-3 gap-2">
+                <a
+                  href={gpayLink}
+                  className="py-3 px-2 rounded-xl border border-blue-200 bg-blue-50/50 hover:bg-blue-100 text-blue-950 shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition"
+                >
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0"></span>
+                  <span className="text-xs font-bold">GPay</span>
+                </a>
+
                 <a
                   href={phonepeLink}
-                  className="py-3 px-3 rounded-xl border border-purple-200 bg-purple-50/50 hover:bg-purple-100 text-purple-950 shadow-xs flex items-center justify-center gap-2 active:scale-95 transition"
+                  className="py-3 px-2 rounded-xl border border-purple-200 bg-purple-50/50 hover:bg-purple-100 text-purple-950 shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition"
                 >
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-600 shrink-0"></span>
                   <span className="text-xs font-bold">PhonePe</span>
                 </a>
 
                 <a
                   href={paytmLink}
-                  className="py-3 px-3 rounded-xl border border-sky-200 bg-sky-50/50 hover:bg-sky-100 text-sky-950 shadow-xs flex items-center justify-center gap-2 active:scale-95 transition"
+                  className="py-3 px-2 rounded-xl border border-sky-200 bg-sky-50/50 hover:bg-sky-100 text-sky-950 shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition"
                 >
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
                   <span className="text-xs font-bold">Paytm</span>
                 </a>
               </div>
