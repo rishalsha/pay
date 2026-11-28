@@ -14,14 +14,10 @@ import {
 const FIXED_UPI = 'rishal.p786@oksbi';
 const FIXED_NAME = 'Rishal';
 
-// Helper to encode bill into a short, professional token (no upi/amount exposed in URL)
+// Helper to encode bill into a compact token
 function encodeBill(amount, name, paymentFor) {
   try {
-    const raw = JSON.stringify({
-      a: String(amount || '0'),
-      n: String(name || ''),
-      f: String(paymentFor || '')
-    });
+    const raw = `${amount || '0'}~${name || ''}~${paymentFor || ''}`;
     return btoa(unescape(encodeURIComponent(raw)))
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
@@ -31,14 +27,23 @@ function encodeBill(amount, name, paymentFor) {
   }
 }
 
-// Helper to decode bill token
+// Helper to decode bill token (supports both compact ~ delimiter and legacy JSON)
 function decodeBill(token) {
   if (!token) return null;
   try {
     let base64 = token.replace(/-/g, '+').replace(/_/g, '/');
     while (base64.length % 4) base64 += '=';
-    const json = decodeURIComponent(escape(atob(base64)));
-    return JSON.parse(json);
+    const decodedStr = decodeURIComponent(escape(atob(base64)));
+    if (decodedStr.startsWith('{')) {
+      const json = JSON.parse(decodedStr);
+      return { a: json.a || '0', n: json.n || '', f: json.f || '' };
+    }
+    const parts = decodedStr.split('~');
+    return {
+      a: parts[0] || '0',
+      n: parts[1] || '',
+      f: parts[2] || ''
+    };
   } catch {
     return null;
   }
@@ -121,8 +126,9 @@ export default function App() {
 
   // Short, professional customer link (zero UPI ID or raw amount exposed)
   const shortToken = encodeBill(amount, clientName, paymentFor);
-  const baseUrl = window.location.origin + window.location.pathname;
-  const customerLink = `${baseUrl}?bill=${shortToken}`;
+  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const baseOrigin = isLocal ? 'https://payments.rishal.studio' : window.location.origin;
+  const customerLink = `${baseOrigin}/?bill=${shortToken}`;
 
   // Generate QR Code
   useEffect(() => {
